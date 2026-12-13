@@ -1,0 +1,30 @@
+name: Quality gates
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: mkdir -p reports
+      - run: ruff check quality app scripts --select E9,F63,F7,F82
+      - run: bandit -r quality app scripts -ll
+      - run: pip-audit -f json -o reports/audit.json
+      - run: playwright install --with-deps chromium
+      - run: |
+          uvicorn app.main:app --port 8000 > reports/server.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          pytest --cov=quality --cov-report=xml:reports/coverage.xml --cov-report=term --junitxml=reports/junit.xml
+          python -m scripts.measure
+      - run: python -m scripts.release
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-evidence
+          path: reports/
