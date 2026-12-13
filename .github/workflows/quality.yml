@@ -5,6 +5,9 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: quality-history-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -14,6 +17,13 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.lock
       - run: mkdir -p reports
+      - name: Restore previous main history
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: reports/history.db
+          key: quality-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: quality-history-
       - name: Collect changed files
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -49,6 +59,12 @@ jobs:
         if: always()
         env:
           PRIOR_STEPS_OK: ${{ job.status == 'success' }}
+      - name: Save main history
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('reports/history.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: reports/history.db
+          key: quality-history-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
