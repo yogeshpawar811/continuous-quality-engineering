@@ -59,6 +59,9 @@ jobs:
         if: always()
         env:
           PRIOR_STEPS_OK: ${{ job.status == 'success' }}
+      - name: Verify recorded history
+        if: always()
+        run: python -c "from quality.history import history; from pathlib import Path; p=Path('reports/history.db'); print('Recorded runs:', len(history(p)['runs']) if p.exists() else 0)"
       - name: Save main history
         if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('reports/history.db') != ''
         uses: actions/cache/save@v4
