@@ -20,6 +20,9 @@ try:
     metrics.update({k:perf[k] for k in ("p95_ms","error_rate") if k in perf})
 except (OSError,ValueError):pass
 decision=evaluate(metrics);decision["metrics"]=metrics
+if os.getenv("PRIOR_STEPS_OK","true")!="true":
+    decision["gates"]["pipeline"]=False
+    decision["approved"]=False
 (p/"decision.json").write_text(json.dumps(decision,indent=2))
 tests={}
 try:
