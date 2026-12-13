@@ -1,5 +1,5 @@
 import math
-from xml.etree import ElementTree as ET
+from defusedxml import ElementTree as ET
 
 POLICY={"pass_rate":(100,100),"coverage":(85,100),"vulnerabilities":(0,0),"p95_ms":(0,500),"error_rate":(0,1)}
 def evaluate(metrics,policy=None):
