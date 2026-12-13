@@ -1,4 +1,6 @@
 import json
+import os
+from quality.history import record
 from pathlib import Path
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
@@ -13,9 +15,17 @@ try:
     audit=json.loads((p/"audit.json").read_text())
     metrics["vulnerabilities"]=sum(len(d["vulns"]) for d in audit["dependencies"])
 except (OSError,ValueError,KeyError,TypeError):pass
-try:metrics.update(json.loads((p/"performance.json").read_text()))
+try:
+    perf=json.loads((p/"performance.json").read_text())
+    metrics.update({k:perf[k] for k in ("p95_ms","error_rate") if k in perf})
 except (OSError,ValueError):pass
 decision=evaluate(metrics);decision["metrics"]=metrics
 (p/"decision.json").write_text(json.dumps(decision,indent=2))
+tests={}
+try:
+    for c in ET.parse(p/"junit.xml").iter("testcase"):
+        tests[c.get("classname","")+"::"+c.get("name","")]="skipped" if c.find("skipped") is not None else "failed" if c.find("failure") is not None or c.find("error") is not None else "passed"
+except (OSError,ET.ParseError,DefusedXmlException):pass
+record(p/"history.db",os.getenv("GITHUB_RUN_ID","local")+"-"+os.getenv("GITHUB_RUN_ATTEMPT","1"),decision,tests)
 print(json.dumps(decision))
 raise SystemExit(0 if decision["approved"] else 1)
