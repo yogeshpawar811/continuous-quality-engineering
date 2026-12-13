@@ -7,3 +7,4 @@ playwright
 ruff
 bandit
 pip-audit
+defusedxml
