@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+pytest
+pytest-cov
+playwright
+ruff
+bandit
+pip-audit
