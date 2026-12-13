@@ -7,11 +7,34 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.lock
       - run: mkdir -p reports
+      - name: Collect changed files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --name-only "$BASE_SHA" HEAD > reports/changed.txt
+          else
+            touch reports/changed.txt
+          fi
+          python -m scripts.impact
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          scanners: vuln,secret
+      - uses: grafana/setup-k6-action@v1
       - run: ruff check quality app scripts --select E9,F63,F7,F82
       - run: bandit -r quality app scripts -ll
       - run: pip-audit -f json -o reports/audit.json
@@ -21,8 +44,11 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
           pytest --cov=quality --cov-report=xml:reports/coverage.xml --cov-report=term --junitxml=reports/junit.xml
           python -m scripts.measure
+          k6 run --summary-export reports/k6.json performance/load.js
       - run: python -m scripts.release
         if: always()
+        env:
+          PRIOR_STEPS_OK: ${{ job.status == 'success' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
